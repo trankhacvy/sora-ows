@@ -1,0 +1,21 @@
+{
+  "name": "@repo/risk",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/engine.ts",
+    "./thresholds": "./src/thresholds.ts",
+    "./position-size": "./src/position-size.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:policy": "tsc --outDir dist",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@repo/typescript-config": "*",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}
