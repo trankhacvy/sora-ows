@@ -1,0 +1,49 @@
+{
+  "name": "@repo/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./providers": "./src/providers.ts",
+    "./workflows/decision": "./src/workflows/decision.workflow.ts",
+    "./agents/copilot": "./src/agents/copilot.agent.ts",
+    "./lib/react": "./lib/react.ts",
+    "./lib/safety": "./src/lib/safety.ts",
+    "./lib/technical": "./src/lib/technical.ts",
+    "./lib/onchain": "./src/lib/onchain.ts",
+    "./lib/social": "./src/lib/social.ts",
+    "./lib/meme-detector": "./src/lib/meme-detector.ts",
+    "./prompts/thesis": "./src/prompts/thesis.ts",
+    "./keys": "./keys.ts",
+    "./components/message": "./components/message.tsx",
+    "./components/thread": "./components/thread.tsx"
+  },
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "typecheck": "tsc --noEmit --emitDeclarationOnly false"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^3.0.41",
+    "@mastra/core": "^1.21.0",
+    "@mastra/memory": "^1.13.0",
+    "@mastra/pg": "^1.8.5",
+    "@openrouter/ai-sdk-provider": "^2.3.3",
+    "@repo/db": "*",
+    "@repo/risk": "*",
+    "@repo/solana": "*",
+    "drizzle-orm": "^0.44.0",
+    "@t3-oss/env-nextjs": "^0.13.10",
+    "ai": "^6.0.116",
+    "react": "19.2.4",
+    "streamdown": "^2.4.0",
+    "tailwind-merge": "^3.5.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "*",
+    "@types/node": "25.3.5",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3"
+  }
+}
