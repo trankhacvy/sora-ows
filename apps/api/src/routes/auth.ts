@@ -9,6 +9,7 @@ const createSessionBody = z.object({
   riskProfile: z
     .enum(['conservative', 'balanced', 'degen'])
     .default('balanced'),
+  strategyId: z.string().uuid().optional(),
 });
 
 export async function authRoutes(app: FastifyInstance) {
@@ -34,15 +35,21 @@ export async function authRoutes(app: FastifyInstance) {
       .limit(1);
 
     if (existing) {
+      const updateData: { riskProfile: string; activeStrategyId?: string } = {
+        riskProfile: body.riskProfile,
+      };
+      if (body.strategyId) updateData.activeStrategyId = body.strategyId;
+
       const [updated] = await db
         .update(users)
-        .set({ riskProfile: body.riskProfile })
+        .set(updateData)
         .where(eq(users.id, existing.id))
         .returning();
-      return reply.send({ user: updated });
+      return reply.send({ user: updated, isNewUser: false });
     }
 
-    const username = email?.split('@')[0] ?? `user-${Date.now()}`;
+    const baseUsername = email?.split('@')[0] ?? 'user';
+    const username = `${baseUsername}-${Date.now()}`;
     const { walletId, walletName, solanaAddress } = createUserWallet(username);
 
     const [user] = await db
@@ -55,10 +62,11 @@ export async function authRoutes(app: FastifyInstance) {
         email: email ?? null,
         username,
         riskProfile: body.riskProfile,
+        activeStrategyId: body.strategyId ?? null,
       })
       .returning();
 
-    return reply.send({ user });
+    return reply.send({ user, isNewUser: true });
   });
 
   app.delete('/session', async (_request, reply) => {

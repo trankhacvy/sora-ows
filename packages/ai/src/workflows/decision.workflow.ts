@@ -87,7 +87,7 @@ interface HeliusClient {
   >;
 }
 
-interface BirdeyePriceData {
+interface PriceData {
   value: number;
   updateUnixTime: number;
   priceChange24h: number;
@@ -132,13 +132,17 @@ interface BirdeyeClient {
       type: string;
     }>
   >;
-  getPrice(address: string): Promise<BirdeyePriceData>;
   getTokenOverview(address: string): Promise<BirdeyeTokenOverview | null>;
+}
+
+interface PriceClient {
+  getPrice(address: string): Promise<PriceData>;
 }
 
 interface WorkflowClients {
   helius: HeliusClient;
   birdeye: BirdeyeClient;
+  priceClient: PriceClient;
   getPortfolioState: (userId: string) => Promise<PortfolioState>;
 }
 
@@ -263,30 +267,35 @@ async function runScoring(
   tokenAddress: string,
   token: string,
 ): Promise<ScoringResult> {
-  const { helius, birdeye } = getClients();
+  const { helius, birdeye, priceClient } = getClients();
 
   const now = Math.floor(Date.now() / 1000);
   const fourHundredHoursAgo = now - 100 * 4 * 3600;
 
-  const [ohlcvItems, priceData, overview, holderData] = await Promise.all([
-    birdeye.getOHLCV(tokenAddress, "4H", fourHundredHoursAgo, now),
-    birdeye.getPrice(tokenAddress),
-    birdeye.getTokenOverview(tokenAddress),
+  const [ohlcvResult, priceData, overview, holderData] = await Promise.all([
+    birdeye
+      .getOHLCV(tokenAddress, "4H", fourHundredHoursAgo, now)
+      .catch(() => [] as Array<{ o: number; h: number; l: number; c: number; v: number; unixTime: number; address: string; type: string }>),
+    priceClient.getPrice(tokenAddress),
+    birdeye.getTokenOverview(tokenAddress).catch(() => null),
     helius.getTokenAccounts(tokenAddress, 1, 1),
   ]);
 
-  const technicalScore = computeTechnicalScore({
-    data: {
-      items: ohlcvItems.map((item) => ({
-        unixTime: item.unixTime,
-        open: item.o,
-        high: item.h,
-        low: item.l,
-        close: item.c,
-        volume: item.v,
-      })),
-    },
-  });
+  const technicalScore =
+    ohlcvResult.length > 0
+      ? computeTechnicalScore({
+          data: {
+            items: ohlcvResult.map((item) => ({
+              unixTime: item.unixTime,
+              open: item.o,
+              high: item.h,
+              low: item.l,
+              close: item.c,
+              volume: item.v,
+            })),
+          },
+        })
+      : 0.5;
 
   const volume24h = overview?.v24hUSD ?? 0;
   const holderCount = holderData.total;
@@ -334,23 +343,30 @@ async function runThesisGeneration(
 ): Promise<ThesisOutput> {
   const { helius } = getClients();
 
-  const [holderChange, whaleActivity] = await Promise.all([
-    helius.getHolderChange(input.tokenAddress, "24h"),
-    helius.getWhaleActivity(input.tokenAddress, "48h"),
-  ]);
+  let holderChangeData: Array<{ address: string; owner: string; amount: number }> = [];
+  let whaleData: Array<{ signature: string; type: string; source: string; timestamp: number }> = [];
 
-  const holderChangeData = holderChange.token_accounts.map((h) => ({
-    address: h.address,
-    owner: h.owner,
-    amount: h.amount,
-  }));
+  try {
+    const [holderChange, whaleActivity] = await Promise.all([
+      helius.getHolderChange(input.tokenAddress, "24h"),
+      helius.getWhaleActivity(input.tokenAddress, "48h"),
+    ]);
 
-  const whaleData = whaleActivity.map((w) => ({
-    signature: w.signature,
-    type: w.type,
-    source: w.source,
-    timestamp: w.timestamp,
-  }));
+    holderChangeData = (holderChange.token_accounts ?? []).map((h) => ({
+      address: h.address,
+      owner: h.owner,
+      amount: h.amount,
+    }));
+
+    whaleData = (Array.isArray(whaleActivity) ? whaleActivity : []).map((w) => ({
+      signature: w.signature,
+      type: w.type,
+      source: w.source,
+      timestamp: w.timestamp,
+    }));
+  } catch {
+    // Non-critical data — proceed with empty arrays
+  }
 
   const prompt = buildThesisPrompt({
     token: input.token,

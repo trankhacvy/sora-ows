@@ -10,54 +10,59 @@ import {
 } from '@repo/design-system/components/ui/card';
 import { Badge } from '@repo/design-system/components/ui/badge';
 import { Shield, CheckCircle, XCircle } from 'lucide-react';
-import { formatDate } from '../../../lib/formatters';
+import { formatTimeAgo } from '../../../lib/formatters';
 
 interface AuditEntry {
   timestamp: string;
-  wallet_id: string;
+  token: string;
   operation: string;
-  chain_id?: string;
-  details?: string;
+  details: string;
+  chain_id: string;
+  thesisHash: string | null;
+  onChainTxSignature: string | null;
+  compositeScore: number | null;
+}
+
+interface AuditResponse {
+  entries: AuditEntry[];
+  summary: { total: number; approved: number; denied: number };
 }
 
 export default function GovernancePage() {
-  const { data, loading } = useAuthFetch<{ entries: AuditEntry[] }>(
-    '/governance/audit-log'
-  );
+  const { data, loading } = useAuthFetch<AuditResponse>('/governance/audit-log');
 
   const entries = data?.entries ?? [];
-  const denials = entries.filter((e) => e.operation === 'policy_denied');
-  const signs = entries.filter((e) => e.operation === 'broadcast_transaction');
+  const summary = data?.summary ?? { total: 0, approved: 0, denied: 0 };
 
   return (
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="font-bold text-2xl">Governance</h1>
         <p className="text-muted-foreground text-sm">
-          OWS audit log — every signing attempt, approved and denied.
+          Every signal decision — approved trades and rejected tokens with reasons.
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Total Sign Attempts</CardDescription>
-            <CardTitle className="text-3xl">{entries.length}</CardTitle>
+            <CardDescription>Total Decisions</CardDescription>
+            <CardTitle className="text-3xl">{summary.total}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Approved</CardDescription>
             <CardTitle className="text-3xl text-green-500">
-              {signs.length}
+              {summary.approved}
             </CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Denied by Policy</CardDescription>
+            <CardDescription>Rejected</CardDescription>
             <CardTitle className="text-3xl text-red-500">
-              {denials.length}
+              {summary.denied}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -67,7 +72,7 @@ export default function GovernancePage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Shield className="h-4 w-4" />
-            Audit Log
+            Decision Log
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -75,42 +80,48 @@ export default function GovernancePage() {
             <p className="text-muted-foreground text-sm">Loading...</p>
           ) : entries.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              No audit entries yet. Start the agent to see activity.
+              No decisions yet. Start the agent to see activity.
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              {[...entries].reverse().map((entry, i) => (
-                <div
-                  key={`${entry.timestamp}-${i}`}
-                  className="flex items-center justify-between rounded-md border p-3"
-                >
-                  <div className="flex items-center gap-3">
-                    {entry.operation === 'policy_denied' ? (
-                      <XCircle className="h-4 w-4 text-red-500" />
-                    ) : (
-                      <CheckCircle className="h-4 w-4 text-green-500" />
-                    )}
-                    <div>
-                      <p className="font-medium text-sm">{entry.operation}</p>
-                      {entry.details && (
+              {entries.map((entry) => {
+                const isDenied = entry.operation === 'policy_denied';
+                return (
+                  <div
+                    key={`${entry.timestamp}-${entry.token}`}
+                    className="flex items-center justify-between rounded-md border p-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      {isDenied ? (
+                        <XCircle className="h-4 w-4 shrink-0 text-red-500" />
+                      ) : (
+                        <CheckCircle className="h-4 w-4 shrink-0 text-green-500" />
+                      )}
+                      <div>
+                        <p className="font-medium text-sm">{entry.token}</p>
                         <p className="text-muted-foreground text-xs">
                           {entry.details}
                         </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {entry.compositeScore !== null && entry.compositeScore > 0 && (
+                        <Badge variant="outline" className="text-xs">
+                          {(entry.compositeScore * 100).toFixed(0)}%
+                        </Badge>
                       )}
+                      {entry.thesisHash && (
+                        <Badge variant="outline" className="font-mono text-xs">
+                          {entry.thesisHash.slice(0, 8)}...
+                        </Badge>
+                      )}
+                      <span className="text-muted-foreground text-xs">
+                        {formatTimeAgo(entry.timestamp)}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {entry.chain_id && (
-                      <Badge variant="outline" className="text-xs">
-                        {entry.chain_id}
-                      </Badge>
-                    )}
-                    <span className="text-muted-foreground text-xs">
-                      {formatDate(entry.timestamp)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>

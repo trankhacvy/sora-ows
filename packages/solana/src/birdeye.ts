@@ -1,18 +1,88 @@
 const BIRDEYE_API = 'https://public-api.birdeye.so';
 
-// Rate limiting for free-tier Birdeye API (set BIRDEYE_RATE_LIMIT_MS=1500 or similar)
-const RATE_LIMIT_MS = Number(process.env.BIRDEYE_RATE_LIMIT_MS) || 0;
-let lastCallTime = 0;
+// Configurable delay between serial calls (default 1.5s for free tier)
+const RATE_LIMIT_MS = Number(process.env.BIRDEYE_RATE_LIMIT_MS) || 1500;
 
-async function rateLimitGuard() {
-  if (RATE_LIMIT_MS <= 0) return;
-  const now = Date.now();
-  const elapsed = now - lastCallTime;
-  if (elapsed < RATE_LIMIT_MS) {
-    await new Promise((r) => setTimeout(r, RATE_LIMIT_MS - elapsed));
-  }
-  lastCallTime = Date.now();
+// Max retries on 429 before giving up
+const MAX_RETRIES = 3;
+
+// ─── Serial Queue ────────────────────────────────────────────────────
+// All Birdeye calls go through a single FIFO queue so we never have
+// concurrent requests hitting the free-tier rate limit.
+
+let queueTail: Promise<void> = Promise.resolve();
+
+function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    queueTail = queueTail
+      .then(() => delay(RATE_LIMIT_MS))
+      .then(() => fn())
+      .then(resolve, reject);
+  });
 }
+
+function delay(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// ─── TTL Cache ───────────────────────────────────────────────────────
+
+interface CacheEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+const cache = new Map<string, CacheEntry<unknown>>();
+
+function getCached<T>(key: string): T | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  return entry.data as T;
+}
+
+function setCache<T>(key: string, data: T, ttlMs: number): void {
+  cache.set(key, { data, expiresAt: Date.now() + ttlMs });
+}
+
+// Cache TTLs (milliseconds)
+const TTL = {
+  ohlcv: 30 * 60_000,      // 30 min — candles don't change
+  price: 15_000,            // 15s — only used as fallback (Jupiter is primary)
+  overview: 5 * 60_000,     // 5 min
+  trending: 5 * 60_000,     // 5 min
+  security: 60 * 60_000,    // 1 hour — authorities rarely change
+};
+
+// ─── Fetch with Retry ────────────────────────────────────────────────
+
+async function fetchWithRetry(url: string, headers: Record<string, string>): Promise<Response> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    const res = await fetch(url, { headers });
+
+    if (res.ok) return res;
+
+    if (res.status === 429) {
+      lastError = new Error(`Birdeye 429 rate limited (attempt ${attempt + 1}/${MAX_RETRIES})`);
+      // Exponential backoff: 2s, 4s, 8s
+      const backoff = 2000 * 2 ** attempt;
+      console.warn(`[birdeye] 429 hit, backing off ${backoff}ms...`);
+      await delay(backoff);
+      continue;
+    }
+
+    throw new Error(`Birdeye request failed: ${res.status}`);
+  }
+
+  throw lastError ?? new Error('Birdeye request failed after retries');
+}
+
+// ─── Types ───────────────────────────────────────────────────────────
 
 type OHLCVInterval = '1m' | '3m' | '5m' | '15m' | '30m' | '1H' | '2H' | '4H' | '6H' | '8H' | '12H' | '1D' | '3D' | '1W' | '1M';
 
@@ -76,6 +146,8 @@ interface TokenSecurity {
   isToken2022: boolean;
 }
 
+// ─── Client ──────────────────────────────────────────────────────────
+
 export function createBirdeyeClient(apiKey: string) {
   const headers: Record<string, string> = { 'X-API-KEY': apiKey, 'x-chain': 'solana' };
 
@@ -85,75 +157,119 @@ export function createBirdeyeClient(apiKey: string) {
     timeFrom: number,
     timeTo: number
   ): Promise<OHLCVItem[]> {
-    await rateLimitGuard();
-    const url = new URL(`${BIRDEYE_API}/defi/ohlcv`);
-    url.searchParams.set('address', address);
-    url.searchParams.set('type', interval);
-    url.searchParams.set('time_from', String(timeFrom));
-    url.searchParams.set('time_to', String(timeTo));
+    const cacheKey = `ohlcv:${address}:${interval}:${timeFrom}:${timeTo}`;
+    const cached = getCached<OHLCVItem[]>(cacheKey);
+    if (cached) return cached;
 
-    const res = await fetch(url.toString(), { headers });
-    if (!res.ok) throw new Error(`Birdeye OHLCV failed: ${res.status}`);
-    const data = (await res.json()) as { data?: { items?: OHLCVItem[] } };
-    return data.data?.items ?? [];
+    return enqueue(async () => {
+      // Double-check cache inside the queue (another queued call may have populated it)
+      const cached2 = getCached<OHLCVItem[]>(cacheKey);
+      if (cached2) return cached2;
+
+      const url = new URL(`${BIRDEYE_API}/defi/ohlcv`);
+      url.searchParams.set('address', address);
+      url.searchParams.set('type', interval);
+      url.searchParams.set('time_from', String(timeFrom));
+      url.searchParams.set('time_to', String(timeTo));
+
+      const res = await fetchWithRetry(url.toString(), headers);
+      const data = (await res.json()) as { data?: { items?: OHLCVItem[] } };
+      const items = data.data?.items ?? [];
+      setCache(cacheKey, items, TTL.ohlcv);
+      return items;
+    });
   }
 
   async function getPrice(address: string): Promise<PriceData> {
-    await rateLimitGuard();
-    const url = new URL(`${BIRDEYE_API}/defi/price`);
-    url.searchParams.set('address', address);
-    url.searchParams.set('include_liquidity', 'true');
+    const cacheKey = `price:${address}`;
+    const cached = getCached<PriceData>(cacheKey);
+    if (cached) return cached;
 
-    const res = await fetch(url.toString(), { headers });
-    if (!res.ok) throw new Error(`Birdeye price failed: ${res.status}`);
-    const data = (await res.json()) as { data?: PriceData };
-    return data.data ?? { value: 0, updateUnixTime: 0, priceChange24h: 0, liquidity: 0 };
+    return enqueue(async () => {
+      const cached2 = getCached<PriceData>(cacheKey);
+      if (cached2) return cached2;
+
+      const url = new URL(`${BIRDEYE_API}/defi/price`);
+      url.searchParams.set('address', address);
+      url.searchParams.set('include_liquidity', 'true');
+
+      const res = await fetchWithRetry(url.toString(), headers);
+      const data = (await res.json()) as { data?: PriceData };
+      const result = data.data ?? { value: 0, updateUnixTime: 0, priceChange24h: 0, liquidity: 0 };
+      setCache(cacheKey, result, TTL.price);
+      return result;
+    });
   }
 
   async function getTokenOverview(address: string): Promise<TokenOverview | null> {
-    await rateLimitGuard();
-    const url = new URL(`${BIRDEYE_API}/defi/token_overview`);
-    url.searchParams.set('address', address);
+    const cacheKey = `overview:${address}`;
+    const cached = getCached<TokenOverview | null>(cacheKey);
+    if (cached !== undefined) return cached;
 
-    const res = await fetch(url.toString(), { headers });
-    if (!res.ok) throw new Error(`Birdeye overview failed: ${res.status}`);
-    const data = (await res.json()) as { data?: TokenOverview };
-    return data.data ?? null;
+    return enqueue(async () => {
+      const cached2 = getCached<TokenOverview | null>(cacheKey);
+      if (cached2 !== undefined) return cached2;
+
+      const url = new URL(`${BIRDEYE_API}/defi/token_overview`);
+      url.searchParams.set('address', address);
+
+      const res = await fetchWithRetry(url.toString(), headers);
+      const data = (await res.json()) as { data?: TokenOverview };
+      const result = data.data ?? null;
+      setCache(cacheKey, result, TTL.overview);
+      return result;
+    });
   }
 
   async function getTrending(limit = 20, offset = 0): Promise<TrendingToken[]> {
+    const cacheKey = `trending:${limit}:${offset}`;
+    const cached = getCached<TrendingToken[]>(cacheKey);
+    if (cached) return cached;
+
+    // Trending pagination is inherently serial (each page depends on count),
+    // so we enqueue one page at a time.
     const pageSize = 20;
     const results: TrendingToken[] = [];
 
     while (results.length < limit) {
-      await rateLimitGuard();
-      const url = new URL(`${BIRDEYE_API}/defi/token_trending`);
-      url.searchParams.set('sort_by', 'rank');
-      url.searchParams.set('sort_type', 'asc');
-      url.searchParams.set('offset', String(offset + results.length));
-      url.searchParams.set('limit', String(Math.min(pageSize, limit - results.length)));
+      const pageResults = await enqueue(async () => {
+        const url = new URL(`${BIRDEYE_API}/defi/token_trending`);
+        url.searchParams.set('sort_by', 'rank');
+        url.searchParams.set('sort_type', 'asc');
+        url.searchParams.set('offset', String(offset + results.length));
+        url.searchParams.set('limit', String(Math.min(pageSize, limit - results.length)));
 
-      const res = await fetch(url.toString(), { headers });
-      if (!res.ok) throw new Error(`Birdeye trending failed: ${res.status}`);
-      const data = (await res.json()) as { data?: { tokens?: TrendingToken[] } };
-      const tokens = data.data?.tokens ?? [];
+        const res = await fetchWithRetry(url.toString(), headers);
+        const data = (await res.json()) as { data?: { tokens?: TrendingToken[] } };
+        return data.data?.tokens ?? [];
+      });
 
-      results.push(...tokens);
-      if (tokens.length < pageSize) break;
+      results.push(...pageResults);
+      if (pageResults.length < pageSize) break;
     }
 
+    setCache(cacheKey, results, TTL.trending);
     return results;
   }
 
   async function getTokenSecurity(address: string): Promise<TokenSecurity | null> {
-    await rateLimitGuard();
-    const url = new URL(`${BIRDEYE_API}/defi/token_security`);
-    url.searchParams.set('address', address);
+    const cacheKey = `security:${address}`;
+    const cached = getCached<TokenSecurity | null>(cacheKey);
+    if (cached !== undefined) return cached;
 
-    const res = await fetch(url.toString(), { headers });
-    if (!res.ok) throw new Error(`Birdeye security failed: ${res.status}`);
-    const data = (await res.json()) as { data?: TokenSecurity };
-    return data.data ?? null;
+    return enqueue(async () => {
+      const cached2 = getCached<TokenSecurity | null>(cacheKey);
+      if (cached2 !== undefined) return cached2;
+
+      const url = new URL(`${BIRDEYE_API}/defi/token_security`);
+      url.searchParams.set('address', address);
+
+      const res = await fetchWithRetry(url.toString(), headers);
+      const data = (await res.json()) as { data?: TokenSecurity };
+      const result = data.data ?? null;
+      setCache(cacheKey, result, TTL.security);
+      return result;
+    });
   }
 
   return {

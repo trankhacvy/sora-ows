@@ -7,7 +7,7 @@ const openrouter = createOpenRouter({
 });
 
 // E2E_FREE_MODELS=1 overrides all models to a free tier for testing
-const FREE_MODEL = "google/gemini-2.5-flash";
+const FREE_MODEL = "google/gemini-3.1-flash-lite-preview";
 const useFree = process.env.E2E_FREE_MODELS === "1";
 
 export const models: Record<string, LanguageModel> = {

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { useSubscriptions } from '../../../lib/hooks';
-import { subscribeToSignals, type SignalLogPayload } from '../../../lib/realtime';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@repo/auth/hooks';
+import { apiFetch } from '../../../lib/api';
 import { formatTimeAgo } from '../../../lib/formatters';
 import {
   Card,
@@ -13,55 +13,67 @@ import {
 import { Badge } from '@repo/design-system/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@repo/design-system/components/ui/tabs';
 import { Skeleton } from '@repo/design-system/components/ui/skeleton';
-import { cn } from '@repo/design-system/lib/utils';
 import {
   TrendingUp,
   TrendingDown,
   Activity,
-  Radio,
-  Zap,
 } from 'lucide-react';
 
 type FeedFilter = 'all' | 'buy' | 'sell';
 
+interface SignalEntry {
+  id: string;
+  token: string;
+  tokenAddress: string;
+  direction: 'buy' | 'sell';
+  confidence: number;
+  compositeScore: number;
+  technicalScore: number | null;
+  onChainScore: number | null;
+  sentimentScore: number | null;
+  regime: string | null;
+  createdAt: string;
+}
+
 export default function FeedPage() {
-  const { data: subData, loading: subLoading } = useSubscriptions();
-  const [signals, setSignals] = useState<SignalLogPayload[]>([]);
+  const { getAccessToken, authenticated } = useAuth();
+  const [signals, setSignals] = useState<SignalEntry[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FeedFilter>('all');
-  const [connected, setConnected] = useState(false);
-
-  const strategyIds = subData?.subscriptions
-    ?.filter((s) => s.status === 'active')
-    .map((s) => s.strategyId) ?? [];
-
-  const handleSignal = useCallback((signal: SignalLogPayload) => {
-    setSignals((prev) => [signal, ...prev].slice(0, 200));
-  }, []);
 
   useEffect(() => {
-    if (strategyIds.length === 0) return;
+    if (!authenticated) return;
 
-    const channel = subscribeToSignals(strategyIds, handleSignal);
-    setConnected(true);
-
-    return () => {
-      channel.unsubscribe();
-      setConnected(false);
-    };
-  }, [strategyIds.join(','), handleSignal]);
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        const { signals: data } = await apiFetch<{ signals: SignalEntry[] }>('/signals', {
+          token: token ?? undefined,
+        });
+        setSignals(data);
+      } catch {
+        // silently fail
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [authenticated, getAccessToken]);
 
   const filtered = signals.filter((s) => {
     if (filter === 'all') return true;
     return s.direction === filter;
   });
 
-  if (subLoading) {
+  const approved = signals.filter((s) => !s.regime?.startsWith('rejected'));
+  const rejected = signals.filter((s) => s.regime?.startsWith('rejected'));
+
+  if (loading) {
     return (
       <div className="flex flex-col gap-8">
         <Skeleton className="h-8 w-32" />
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-24" />
+            <Skeleton key={`skeleton-${i.toString()}`} className="h-24" />
           ))}
         </div>
       </div>
@@ -72,100 +84,102 @@ export default function FeedPage() {
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <h1>Feed</h1>
-          <Badge variant={connected ? 'default' : 'secondary'} className="gap-1">
-            <Radio className={cn('h-3 w-3', connected && 'animate-pulse')} />
-            {connected ? 'Live' : 'Disconnected'}
+          <h1>Signal Feed</h1>
+          <Badge variant="secondary" className="gap-1">
+            {signals.length} signals
           </Badge>
         </div>
         <Tabs value={filter} onValueChange={(v) => setFilter(v as FeedFilter)}>
           <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
+            <TabsTrigger value="all">All ({signals.length})</TabsTrigger>
             <TabsTrigger value="buy">
               <TrendingUp className="mr-1 h-3 w-3" />
-              Buys
+              Approved ({approved.length})
             </TabsTrigger>
             <TabsTrigger value="sell">
               <TrendingDown className="mr-1 h-3 w-3" />
-              Sells
+              Rejected ({rejected.length})
             </TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
 
-      {strategyIds.length === 0 && (
+      {filtered.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12">
             <Activity className="h-8 w-8 text-muted-foreground" />
             <p className="text-muted-foreground text-sm">
-              Subscribe to a strategy to see live signals here.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {strategyIds.length > 0 && filtered.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12">
-            <Zap className="h-8 w-8 text-muted-foreground" />
-            <p className="text-muted-foreground text-sm">
-              Waiting for new signals...
-            </p>
-            <p className="text-muted-foreground text-xs">
-              Signals will appear here in real-time as the AI analyzes tokens.
+              No signals yet. Start the agent to begin scanning.
             </p>
           </CardContent>
         </Card>
       )}
 
       <div className="space-y-3">
-        {filtered.map((signal) => (
-          <Card key={signal.id}>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={signal.direction === 'buy' ? 'default' : 'destructive'}
-                    className="gap-1"
-                  >
-                    {signal.direction === 'buy' ? (
-                      <TrendingUp className="h-3 w-3" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3" />
-                    )}
-                    {signal.direction.toUpperCase()}
-                  </Badge>
-                  <span className="font-bold text-lg">{signal.token}</span>
+        {filtered.map((signal) => {
+          const isRejected = signal.regime?.startsWith('rejected');
+          const rejectionReason = isRejected
+            ? signal.regime?.replace('rejected:', '').replace(/_/g, ' ')
+            : null;
+
+          return (
+            <Card key={signal.id}>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={isRejected ? 'destructive' : 'default'}
+                      className="gap-1"
+                    >
+                      {isRejected ? (
+                        <TrendingDown className="h-3 w-3" />
+                      ) : (
+                        <TrendingUp className="h-3 w-3" />
+                      )}
+                      {isRejected ? 'REJECTED' : signal.direction.toUpperCase()}
+                    </Badge>
+                    <span className="font-bold text-lg">{signal.token}</span>
+                  </div>
+                  <span className="text-muted-foreground text-xs">
+                    {signal.createdAt ? formatTimeAgo(signal.createdAt) : 'just now'}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-4 gap-4">
+                  <div>
+                    <p className="text-muted-foreground text-xs">Composite</p>
+                    <p className="font-semibold">
+                      {(signal.compositeScore * 100).toFixed(0)}%
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Technical</p>
+                    <p className="font-semibold">
+                      {signal.technicalScore !== null
+                        ? `${(signal.technicalScore * 100).toFixed(0)}%`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">On-Chain</p>
+                    <p className="font-semibold">
+                      {signal.onChainScore !== null
+                        ? `${(signal.onChainScore * 100).toFixed(0)}%`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Status</p>
+                    <p className="font-semibold capitalize">
+                      {rejectionReason ?? signal.regime?.replace('_', ' ') ?? 'approved'}
+                    </p>
+                  </div>
                 </div>
-                <span className="text-muted-foreground text-xs">
-                  {signal.createdAt ? formatTimeAgo(signal.createdAt) : 'just now'}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <p className="text-muted-foreground text-xs">Confidence</p>
-                  <p className="font-semibold">
-                    {(signal.confidence * 100).toFixed(0)}%
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">Composite Score</p>
-                  <p className="font-semibold">
-                    {signal.compositeScore.toFixed(2)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">Regime</p>
-                  <p className="font-semibold capitalize">
-                    {signal.regime?.replace('_', ' ') ?? '—'}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </div>
   );

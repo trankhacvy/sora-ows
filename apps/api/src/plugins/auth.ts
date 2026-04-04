@@ -25,7 +25,8 @@ async function authPluginFn(app: FastifyInstance) {
       request.url === '/health' ||
       request.url.startsWith('/webhooks/') ||
       request.url === '/auth/session' ||
-      request.url.startsWith('/internal/')
+      request.url.startsWith('/internal/') ||
+      request.url.startsWith('/onboarding/')
     ) {
       return;
     }

@@ -27,7 +27,7 @@ export function AgentControls() {
   const status = data.agentStatus;
   const config = STATUS_CONFIG[status];
 
-  async function handleAction(action: 'start' | 'pause' | 'stop') {
+  async function handleAction(action: 'start' | 'pause' | 'stop' | 'exit-all') {
     setActionLoading(action);
     try {
       const token = await getAccessToken();
@@ -93,7 +93,7 @@ export function AgentControls() {
           <Button
             size="sm"
             variant="destructive"
-            onClick={() => handleAction('stop')}
+            onClick={() => handleAction('exit-all')}
             disabled={actionLoading !== null}
           >
             <AlertTriangle className="mr-1 h-3.5 w-3.5" />

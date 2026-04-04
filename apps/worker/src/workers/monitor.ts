@@ -1,11 +1,12 @@
 import { Worker } from 'bullmq';
 import { db, positions, orders } from '@repo/db';
 import { eq, and } from 'drizzle-orm';
-import { createBirdeyeClient } from '@repo/solana/birdeye';
+import { createJupiterPriceClient } from '@repo/solana/jupiter';
 import { keys as solanaKeys } from '@repo/solana/keys';
 import { redis, QUEUES, executionQueue } from '../queues.js';
 
-const birdeye = createBirdeyeClient(solanaKeys().BIRDEYE_API_KEY ?? '');
+const env = solanaKeys();
+const jupiterPrice = createJupiterPriceClient(env.JUPITER_API_KEY ?? '');
 
 interface MonitorJobData {
   positionId: string;
@@ -24,7 +25,7 @@ const monitorWorker = new Worker(
 
     if (!position) return;
 
-    const priceData = await birdeye.getPrice(position.tokenAddress);
+    const priceData = await jupiterPrice.getPrice(position.tokenAddress);
     const currentPrice = priceData.value;
     if (currentPrice <= 0) return;
 
@@ -46,6 +47,8 @@ const monitorWorker = new Worker(
       }
 
       if (triggered) {
+        console.log(`[monitor] ${order.type.toUpperCase()} triggered for position=${positionId.slice(0, 8)}... price=$${currentPrice} trigger=$${triggerPrice}`);
+
         const [updated] = await db
           .update(orders)
           .set({ status: 'triggered', triggeredAt: new Date() })

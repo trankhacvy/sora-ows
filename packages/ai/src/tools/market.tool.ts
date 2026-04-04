@@ -1,5 +1,6 @@
 import { createTool } from "@mastra/core/tools";
 import { createBirdeyeClient } from "@repo/solana/birdeye";
+import { createJupiterPriceClient } from "@repo/solana/jupiter";
 import { keys } from "../../keys.js";
 import { z } from "zod";
 
@@ -17,20 +18,27 @@ export const getMarketData = createTool({
   inputSchema,
   execute: async ({ context }: { context: z.infer<typeof inputSchema> }) => {
     const env = keys();
-    const apiKey = env.BIRDEYE_API_KEY;
-    if (!apiKey) return { error: "Birdeye API not configured" };
+    const birdeyeKey = env.BIRDEYE_API_KEY;
+    const jupiterKey = process.env.JUPITER_API_KEY;
 
-    const birdeye = createBirdeyeClient(apiKey);
+    if (!jupiterKey) return { error: "Jupiter API not configured" };
 
-    const [price, overview] = await Promise.all([
-      birdeye.getPrice(context.tokenAddress),
-      birdeye.getTokenOverview(context.tokenAddress),
-    ]);
+    const jupiterPrice = createJupiterPriceClient(jupiterKey);
+
+    // Price from Jupiter (fast, no rate limit issues)
+    const priceData = await jupiterPrice.getPrice(context.tokenAddress);
+
+    // Overview from Birdeye (serial + cached) for volume/trades/wallets
+    let overview = null;
+    if (birdeyeKey) {
+      const birdeye = createBirdeyeClient(birdeyeKey);
+      overview = await birdeye.getTokenOverview(context.tokenAddress);
+    }
 
     return {
-      price: price.value,
-      priceChange24h: price.priceChange24h,
-      liquidity: price.liquidity,
+      price: priceData.value,
+      priceChange24h: priceData.priceChange24h,
+      liquidity: priceData.liquidity,
       volume24h: overview?.v24hUSD ?? 0,
       trades24h: overview?.trade24h ?? 0,
       uniqueWallets24h: overview?.uniqueWallet24h ?? 0,

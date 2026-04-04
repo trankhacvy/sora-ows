@@ -13,8 +13,22 @@ import { backtestRoutes } from './routes/backtest.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { internalRoutes } from './routes/internal.js';
 import { governanceRoutes } from './routes/governance.js';
+import { onboardingRoutes } from './routes/onboarding.js';
+import { signalRoutes } from './routes/signals.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify({
+  logger: true,
+  ajv: { customOptions: { allErrors: true } },
+});
+
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  try {
+    const str = (body as string).trim();
+    done(null, str ? JSON.parse(str) : {});
+  } catch (err) {
+    done(err as Error, undefined);
+  }
+});
 
 await app.register(cors, {
   origin: process.env.ALLOWED_ORIGINS?.split(',') ?? ['http://localhost:3000'],
@@ -40,6 +54,8 @@ await app.register(backtestRoutes, { prefix: '/backtest' });
 await app.register(webhookRoutes, { prefix: '/webhooks' });
 await app.register(internalRoutes, { prefix: '/internal' });
 await app.register(governanceRoutes, { prefix: '/governance' });
+await app.register(onboardingRoutes, { prefix: '/onboarding' });
+await app.register(signalRoutes, { prefix: '/signals' });
 
 app.get('/health', async () => ({ status: 'ok' }));
 

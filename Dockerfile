@@ -1,10 +1,7 @@
-FROM node:20-slim
+FROM node:22-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# Install OWS CLI for wallet management
-RUN curl -fsSL https://docs.openwallet.sh/install.sh | bash || true
 
 WORKDIR /app
 
@@ -36,11 +33,10 @@ COPY packages/solana/ packages/solana/
 COPY apps/api/ apps/api/
 COPY apps/worker/ apps/worker/
 
-# Build API and Worker (TypeScript → JavaScript)
-RUN cd apps/api && npx tsc && cd ../.. \
-    && cd apps/worker && npx tsc && cd ../.. \
-    && cd packages/risk && npx tsc --outDir dist && cd ../..
+# Use tsx at runtime instead of tsc build (avoids OOM on low-memory Railway instances)
+# tsx runs TypeScript directly via esbuild - fast and memory-efficient
+RUN npx tsx --version
 
-# Default: start API server
+# Default: start API server via tsx
 EXPOSE 4000
-CMD ["node", "apps/api/dist/server.js"]
+CMD ["npx", "tsx", "apps/api/src/server.ts"]

@@ -157,31 +157,6 @@ USER CLICKS "STOP AGENT"           │
 
 ---
 
-## Screenshots
-
-### Login (Supabase Auth)
-Email/password, Google OAuth, or magic link. No proprietary wallet SDK.
-
-### Positions with Trade Diary
-AI-generated investment thesis with confidence score, TP/SL ladder, and active orders.
-
-### Strategy Marketplace
-Official and community strategies with subscriber counts and performance metrics.
-
-### Performance Analytics
-Portfolio equity curve, confidence calibration, and closed position history.
-
-### AI Co-pilot Chat
-Streaming AI chat that queries real portfolio data using Mastra agent tools.
-
-### Governance Dashboard (OWS)
-Every signing attempt — approved and denied — with policy denial reasons.
-
-### Settings
-OWS wallet address, risk profile selector, agent status, delegation model (swap-only).
-
----
-
 ## Tech Stack
 
 | Layer | Technology |
@@ -225,36 +200,6 @@ cd apps/app && npx next dev -p 3000
 
 # Run OWS integration tests
 npx tsx scripts/e2e-ows.ts
-```
-
----
-
-## OWS E2E Test Results
-
-```
-  ✓ createWallet derives Solana address (8 chains)
-  ✓ wallet derives multi-chain accounts
-  ✓ listWallets returns the created wallet
-  ✓ getWallet by name returns correct data
-  ✓ createPolicy with allowed_chains rule
-  ✓ listPolicies returns the created policy
-  ✓ createApiKey returns token and ID
-  ✓ listApiKeys returns the created key
-  ✓ signMessage on ALLOWED chain (Solana) succeeds
-  ✓ signMessage on BLOCKED chain (EVM) is DENIED by policy
-  ✓ signMessage with owner passphrase bypasses policy (owner mode)
-  ✓ revokeApiKey removes the key
-  ✓ signing with revoked key fails
-  ✓ evaluateRisk approves at confidence 0.8
-  ✓ evaluateRisk rejects below threshold
-  ✓ evaluateRisk rejects max positions
-  ✓ evaluateRisk triggers circuit breaker
-  ✓ RISK_THRESHOLDS defined for all profiles
-  ✓ insert user with Supabase Auth + OWS columns
-  ✓ user riskProfile enum works for all values
-  ✓ full lifecycle: wallet → policy → key → sign → revoke → blocked
-
-  22/22 PASSED
 ```
 
 ---

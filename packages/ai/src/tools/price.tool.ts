@@ -1,6 +1,5 @@
 import { createTool } from "@mastra/core/tools";
-import { createBirdeyeClient } from "@repo/solana/birdeye";
-import { keys } from "../../keys.js";
+import { createJupiterPriceClient } from "@repo/solana/jupiter";
 import { z } from "zod";
 
 const inputSchema = z.object({
@@ -17,33 +16,30 @@ export const getCurrentPrices = createTool({
   description: "Get current prices for multiple Solana tokens at once",
   inputSchema,
   execute: async ({ context }: { context: z.infer<typeof inputSchema> }) => {
-    const env = keys();
-    const apiKey = env.BIRDEYE_API_KEY;
-    if (!apiKey) return { error: "Birdeye API not configured" };
+    const apiKey = process.env.JUPITER_API_KEY;
+    if (!apiKey) return { error: "Jupiter API not configured" };
 
-    const birdeye = createBirdeyeClient(apiKey);
+    const jupiterPrice = createJupiterPriceClient(apiKey);
+    const priceMap = await jupiterPrice.getPrices(context.tokenAddresses);
 
-    const prices = await Promise.all(
-      context.tokenAddresses.map(async (address: string) => {
-        try {
-          const price = await birdeye.getPrice(address);
-          return {
-            tokenAddress: address,
-            price: price.value,
-            priceChange24h: price.priceChange24h,
-            liquidity: price.liquidity,
-          };
-        } catch {
-          return {
-            tokenAddress: address,
-            price: null,
-            priceChange24h: null,
-            liquidity: null,
-            error: "Failed to fetch price",
-          };
-        }
-      })
-    );
+    const prices = context.tokenAddresses.map((address: string) => {
+      const data = priceMap[address];
+      if (data) {
+        return {
+          tokenAddress: address,
+          price: data.value,
+          priceChange24h: data.priceChange24h,
+          liquidity: data.liquidity,
+        };
+      }
+      return {
+        tokenAddress: address,
+        price: null,
+        priceChange24h: null,
+        liquidity: null,
+        error: "Price not available",
+      };
+    });
 
     return { prices };
   },

@@ -12,6 +12,7 @@ export const keys = () =>
       OWS_RISK_POLICY_PATH: z.string().optional(),
       OWS_MEMO_POLICY_PATH: z.string().optional(),
       INTERNAL_API_KEY: z.string().optional(),
+      JUPITER_API_KEY: z.string().optional(),
     },
     runtimeEnv: {
       HELIUS_API_KEY: process.env.HELIUS_API_KEY,
@@ -22,5 +23,6 @@ export const keys = () =>
       OWS_RISK_POLICY_PATH: process.env.OWS_RISK_POLICY_PATH,
       OWS_MEMO_POLICY_PATH: process.env.OWS_MEMO_POLICY_PATH,
       INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
+      JUPITER_API_KEY: process.env.JUPITER_API_KEY,
     },
   });

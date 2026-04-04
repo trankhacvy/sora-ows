@@ -1,12 +1,12 @@
-'use client';
+"use client";
 
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
-import { Card, CardContent } from '@repo/design-system/components/ui/card';
-import { Badge } from '@repo/design-system/components/ui/badge';
-import { Skeleton } from '@repo/design-system/components/ui/skeleton';
-import { cn } from '@repo/design-system/lib/utils';
-import { usePortfolio } from '../../../lib/hooks';
-import { formatUsd, formatPct } from '../../../lib/formatters';
+import { Badge } from "@repo/design-system/components/ui/badge";
+import { Card, CardContent } from "@repo/design-system/components/ui/card";
+import { Skeleton } from "@repo/design-system/components/ui/skeleton";
+import { cn } from "@repo/design-system/lib/utils";
+import { Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { formatPct, formatUsd } from "../../../lib/formatters";
+import { usePortfolio } from "../../../lib/hooks";
 
 function PnlIndicator({ value, label }: { value: number; label: string }) {
   const isPositive = value > 0;
@@ -17,10 +17,10 @@ function PnlIndicator({ value, label }: { value: number; label: string }) {
       <span className="text-muted-foreground text-xs">{label}</span>
       <span
         className={cn(
-          'font-medium text-sm',
-          isPositive && 'text-green-500',
-          !isPositive && !isNeutral && 'text-red-500',
-          isNeutral && 'text-muted-foreground'
+          "font-medium text-sm",
+          isPositive && "text-green-500",
+          !(isPositive || isNeutral) && "text-red-500",
+          isNeutral && "text-muted-foreground"
         )}
       >
         {formatPct(value)}
@@ -54,19 +54,24 @@ export function PortfolioHeader() {
       <CardContent className="flex flex-col gap-4 p-6">
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground text-sm">Portfolio Value</span>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground text-sm">
+                Portfolio Value
+              </span>
+              <Badge variant="destructive">Demo</Badge>
+            </div>
             <div className="flex items-center gap-3">
               <span className="font-bold text-3xl tracking-tight">
                 {formatUsd(data.totalValueUsdc)}
               </span>
               <div
                 className={cn(
-                  'flex items-center gap-1 rounded-md px-2 py-1 text-sm',
+                  "flex items-center gap-1 rounded-md px-2 py-1 text-sm",
                   isPositive
-                    ? 'bg-green-500/10 text-green-500'
+                    ? "bg-green-500/10 text-green-500"
                     : data.dailyPnl < 0
-                      ? 'bg-red-500/10 text-red-500'
-                      : 'bg-muted text-muted-foreground'
+                      ? "bg-red-500/10 text-red-500"
+                      : "bg-muted text-muted-foreground"
                 )}
               >
                 {isPositive ? (
@@ -85,9 +90,9 @@ export function PortfolioHeader() {
           )}
         </div>
         <div className="flex gap-6">
-          <PnlIndicator value={data.dailyPnlPct} label="24h" />
-          <PnlIndicator value={data.weeklyPnlPct} label="7d" />
-          <PnlIndicator value={data.monthlyPnlPct} label="30d" />
+          <PnlIndicator label="24h" value={data.dailyPnlPct} />
+          <PnlIndicator label="7d" value={data.weeklyPnlPct} />
+          <PnlIndicator label="30d" value={data.monthlyPnlPct} />
         </div>
       </CardContent>
     </Card>

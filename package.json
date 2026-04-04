@@ -11,7 +11,12 @@
     "analyze": "turbo analyze",
     "bump-deps": "bunx npm-check-updates --deep -u && bun install",
     "bump-ui": "bunx shadcn@latest add --all --overwrite -c packages/design-system",
-    "clean": "git clean -xdf node_modules"
+    "clean": "git clean -xdf node_modules",
+    "dev:api": "DEMO_MODE=1 E2E_BYPASS_AUTH=0 E2E_FREE_MODELS=1 npx tsx --env-file=.env apps/api/src/server.ts",
+    "dev:workers": "DEMO_MODE=1 E2E_FREE_MODELS=1 npx tsx --env-file=.env apps/worker/src/index.ts",
+    "dev:app": "npm run dev --workspace=app",
+    "dev:all": "npm run dev:api & npm run dev:workers & npm run dev:app",
+    "db:seed": "npx tsx --env-file=.env scripts/seed-strategies.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.6",

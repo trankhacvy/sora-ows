@@ -32,6 +32,7 @@ const signalWorker = new Worker(
   QUEUES.SIGNAL_SCAN,
   async (job) => {
     const { userId, strategyId } = job.data as SignalJobData;
+    console.log(`[signal] Scan started for user=${userId.slice(0, 8)}...`);
 
     const [user] = await db
       .select()
@@ -39,7 +40,10 @@ const signalWorker = new Worker(
       .where(eq(users.id, userId))
       .limit(1);
 
-    if (!user || user.agentStatus !== 'active') return;
+    if (!user || user.agentStatus !== 'active') {
+      console.log(`[signal] Skipped — user inactive or not found`);
+      return;
+    }
 
     const [strategy] = await db
       .select()
@@ -47,11 +51,18 @@ const signalWorker = new Worker(
       .where(eq(strategies.id, strategyId))
       .limit(1);
 
-    if (!strategy) return;
+    if (!strategy) {
+      console.log(`[signal] Skipped — strategy not found`);
+      return;
+    }
 
     const config = strategy.config;
+    console.log(`[signal] Fetching trending tokens...`);
     const trending = await birdeye.getTrending(100);
+    console.log(`[signal] Got ${trending.length} trending tokens`);
+
     const candidates = filterByStrategy(trending, config);
+    console.log(`[signal] ${candidates.length} candidates after strategy filter (${strategy.name})`);
 
     for (const token of candidates) {
       await decisionQueue.add('decide', {
@@ -62,12 +73,14 @@ const signalWorker = new Worker(
         strategyId,
       });
     }
+
+    console.log(`[signal] Queued ${candidates.length} tokens for decision pipeline`);
   },
   { connection: redis, concurrency: 5 }
 );
 
 signalWorker.on('failed', (job, err) => {
-  console.error(`Signal scan failed for job ${job?.id}:`, err);
+  console.error(`[signal] FAILED job=${job?.id}:`, err.message);
 });
 
 export default signalWorker;

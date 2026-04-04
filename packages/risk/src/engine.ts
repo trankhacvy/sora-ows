@@ -7,14 +7,18 @@ export interface RiskDecision {
   reason?: string;
 }
 
+const DEMO_MODE = process.env.DEMO_MODE === '1';
+const DEMO_MIN_CONFIDENCE = 0.3;
+
 export function evaluateRisk(params: {
   riskProfile: 'conservative' | 'balanced' | 'degen';
   compositeScore: number;
   portfolioState: PortfolioState;
 }): RiskDecision {
   const thresholds = RISK_THRESHOLDS[params.riskProfile];
+  const minConfidence = DEMO_MODE ? DEMO_MIN_CONFIDENCE : thresholds.minConfidence;
 
-  if (params.compositeScore < thresholds.minConfidence) {
+  if (params.compositeScore < minConfidence) {
     return { approved: false, reason: 'below_confidence_threshold' };
   }
 

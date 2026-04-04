@@ -64,8 +64,10 @@ export async function portfolioRoutes(app: FastifyInstance) {
       (_s, i) => i >= 30
     );
 
+    const DEMO_BASE_BALANCE = process.env.DEMO_MODE === '1' ? 10_000 : 0;
+
     return reply.send({
-      totalValueUsdc: totalSizeUsdc,
+      totalValueUsdc: DEMO_BASE_BALANCE + totalSizeUsdc,
       dailyPnl: Number(dayAgo?.dailyPnl ?? 0),
       dailyPnlPct: (latest?.totalReturnPct ?? 0) - (dayAgo?.totalReturnPct ?? 0),
       weeklyPnlPct: weekAgo?.totalReturnPct ?? 0,
@@ -73,6 +75,7 @@ export async function portfolioRoutes(app: FastifyInstance) {
       openPositionCount: openPositions.length,
       agentStatus: user.agentStatus,
       riskProfile: user.riskProfile,
+      walletAddress: user.walletAddress,
       activeStrategyName,
     });
   });
