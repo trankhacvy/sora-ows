@@ -1,18 +1,26 @@
-'use client';
+"use client";
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth } from '@repo/auth/hooks';
-import { apiFetch } from '../../../lib/api';
+import { useAuth } from "@repo/auth/hooks";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { apiFetch } from "../../../lib/api";
 
 interface SessionResponse {
-  user: { id: string };
   isNewUser: boolean;
+  user: { id: string };
 }
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function LoginContent() {
   const searchParams = useSearchParams();
-  const isNewMode = searchParams.get('new') === 'true';
+  const isNewMode = searchParams.get("new") === "true";
   const [isSignUp, setIsSignUp] = useState(isNewMode);
   const {
     signInWithGoogle,
@@ -22,40 +30,44 @@ export default function LoginPage() {
     ready,
     authenticated,
   } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const sessionChecked = useRef(false);
 
   useEffect(() => {
-    if (!ready || !authenticated || sessionChecked.current) return;
+    if (!(ready && authenticated) || sessionChecked.current) {
+      return;
+    }
     sessionChecked.current = true;
 
     (async () => {
       try {
         const token = await getAccessToken();
-        const { isNewUser } = await apiFetch<SessionResponse>('/auth/session', {
-          method: 'POST',
+        const { isNewUser } = await apiFetch<SessionResponse>("/auth/session", {
+          method: "POST",
           token: token ?? undefined,
           body: JSON.stringify({}),
         });
-        router.replace(isNewUser ? '/onboarding' : '/portfolio');
+        router.replace(isNewUser ? "/onboarding" : "/portfolio");
       } catch {
-        router.replace('/portfolio');
+        router.replace("/portfolio");
       }
     })();
   }, [ready, authenticated, getAccessToken, router]);
 
   async function handleSubmit() {
-    setError('');
+    setError("");
     setLoading(true);
     try {
       const { error: authError } = isSignUp
         ? await signUpWithPassword(email, password)
         : await signInWithPassword(email, password);
-      if (authError) setError(authError.message);
+      if (authError) {
+        setError(authError.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -64,7 +76,7 @@ export default function LoginPage() {
   return (
     <div className="relative flex min-h-dvh flex-col bg-background">
       {/* Top gradient line */}
-      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
+      <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
 
       {/* Header */}
       <header className="flex items-center justify-between px-8 py-5">
@@ -72,12 +84,12 @@ export default function LoginPage() {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary">
             <svg
               className="h-4.5 w-4.5 text-primary-foreground"
-              viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
+              strokeWidth="2.5"
+              viewBox="0 0 24 24"
             >
               <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
             </svg>
@@ -86,22 +98,24 @@ export default function LoginPage() {
         </div>
         <div className="flex items-center gap-4">
           <button
-            type="button"
-            onClick={() => setIsSignUp(true)}
-            className={`text-sm font-medium tracking-wide transition-colors ${
-              isSignUp ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+            className={`font-medium text-sm tracking-wide transition-colors ${
+              isSignUp
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }`}
+            onClick={() => setIsSignUp(true)}
+            type="button"
           >
             New Account
           </button>
           <button
-            type="button"
-            onClick={() => setIsSignUp(false)}
-            className={`rounded-lg border px-5 py-2 text-sm font-medium tracking-wide transition-colors ${
-              !isSignUp
-                ? 'border-foreground text-foreground'
-                : 'border-muted-foreground/30 text-muted-foreground hover:border-foreground hover:text-foreground'
+            className={`rounded-lg border px-5 py-2 font-medium text-sm tracking-wide transition-colors ${
+              isSignUp
+                ? "border-muted-foreground/30 text-muted-foreground hover:border-foreground hover:text-foreground"
+                : "border-foreground text-foreground"
             }`}
+            onClick={() => setIsSignUp(false)}
+            type="button"
           >
             Sign In
           </button>
@@ -114,65 +128,67 @@ export default function LoginPage() {
           {/* Left side — headline */}
           <div className="hidden flex-1 flex-col gap-6 lg:flex">
             <h1 className="font-bold text-5xl leading-tight tracking-tight">
-              {isSignUp ? 'Start trading\nwith AI on\nSolana' : 'Welcome\nback to\nSora'}
-            </h1>
-            <p className="max-w-sm text-lg leading-relaxed text-muted-foreground">
               {isSignUp
-                ? 'Set up your AI trading agent in under a minute. Sora scans, analyzes, and trades 24/7 with on-chain proof.'
-                : 'Your AI agent has been watching the market. Sign in to see what it found.'}
+                ? "Start trading\nwith AI on\nSolana"
+                : "Welcome\nback to\nSora"}
+            </h1>
+            <p className="max-w-sm text-lg text-muted-foreground leading-relaxed">
+              {isSignUp
+                ? "Set up your AI trading agent in under a minute. Sora scans, analyzes, and trades 24/7 with on-chain proof."
+                : "Your AI agent has been watching the market. Sign in to see what it found."}
             </p>
           </div>
 
           {/* Right side — form card with gradient border */}
           <div className="w-full max-w-md">
-            <div className="relative rounded-2xl p-px bg-gradient-to-br from-[#89F9E8] via-[#D87CEE] to-[#FACB7B]">
+            <div className="relative rounded-2xl bg-gradient-to-br from-[#89F9E8] via-[#D87CEE] to-[#FACB7B] p-px">
               <div className="rounded-2xl bg-card p-8">
                 {/* Mobile headline */}
                 <h2 className="mb-6 font-bold text-2xl tracking-tight lg:hidden">
-                  {isSignUp ? 'Create your account' : 'Sign in to Sora'}
+                  {isSignUp ? "Create your account" : "Sign in to Sora"}
                 </h2>
 
                 <div className="flex flex-col gap-4">
                   <input
-                    type="email"
-                    placeholder="Email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
                     autoComplete="off"
+                    className="w-full border-border border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground"
                     data-1p-ignore
-                    className="w-full border-b border-border bg-transparent py-3 text-base outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground"
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email"
+                    type="email"
+                    value={email}
                   />
 
                   <input
-                    type="password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
+                    className="w-full border-border border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground"
                     data-1p-ignore
-                    className="w-full border-b border-border bg-transparent py-3 text-base outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground"
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    type="password"
+                    value={password}
                   />
 
-                  {error && <p className="text-sm text-red-400">{error}</p>}
+                  {error && <p className="text-red-400 text-sm">{error}</p>}
 
                   <button
-                    type="button"
+                    className="mt-2 flex h-12 items-center justify-center rounded-xl bg-foreground font-semibold text-background text-sm uppercase tracking-widest transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+                    disabled={!(ready && email && password) || loading}
                     onClick={handleSubmit}
-                    disabled={!ready || !email || !password || loading}
-                    className="mt-2 flex h-12 items-center justify-center rounded-xl bg-foreground font-semibold text-sm tracking-widest text-background uppercase transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+                    type="button"
                   >
                     {loading
                       ? isSignUp
-                        ? 'Creating account...'
-                        : 'Signing in...'
+                        ? "Creating account..."
+                        : "Signing in..."
                       : isSignUp
-                        ? 'Sign Up Now'
-                        : 'Sign In'}
+                        ? "Sign Up Now"
+                        : "Sign In"}
                   </button>
 
                   <div className="flex items-center gap-3 pt-2">
                     <div className="h-px flex-1 bg-border" />
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-muted-foreground text-sm">
                       Or continue with
                     </span>
                     <div className="h-px flex-1 bg-border" />
@@ -180,10 +196,10 @@ export default function LoginPage() {
 
                   <div className="flex items-center justify-center gap-4 pt-1">
                     <button
-                      type="button"
-                      onClick={() => signInWithGoogle()}
-                      disabled={!ready}
                       className="flex h-12 w-12 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                      disabled={!ready}
+                      onClick={() => signInWithGoogle()}
+                      type="button"
                     >
                       <svg className="h-5 w-5" viewBox="0 0 24 24">
                         <path
@@ -213,7 +229,7 @@ export default function LoginPage() {
       </main>
 
       {/* Bottom gradient line */}
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/20 to-transparent" />
+      <div className="absolute right-0 bottom-0 left-0 h-px bg-gradient-to-r from-transparent via-primary/20 to-transparent" />
     </div>
   );
 }
