@@ -155,6 +155,26 @@ USER CLICKS "STOP AGENT"           │
      ANY fail → DENIED (key never touched, logged to audit)
 ```
 
+## Powered by Birdeye
+
+Birdeye is Sora's primary market intelligence layer. Every trading decision starts with Birdeye data.
+
+| Birdeye API | How Sora Uses It |
+|---|---|
+| **Trending Tokens** | Signal scanner pulls 100 trending tokens per scan cycle as the initial candidate universe |
+| **OHLCV Candles** | 4H candle data feeds RSI, MACD, Bollinger Band, and volume indicators for technical scoring |
+| **Token Overview** | 24h volume, unique wallets, trade count, and liquidity used for on-chain scoring and safety gate |
+| **Token Security** | Freeze/mint authority status checked in the 7-point safety gate before any AI analysis |
+| **Price Data** | Token prices and liquidity used for position sizing, backtest simulations, and market regime detection |
+
+Birdeye calls are optimized with a serial FIFO queue + TTL cache (OHLCV: 30min, overview: 5min, security: 1hr) to work within free-tier rate limits while processing 100+ tokens per scan.
+
+```
+Signal Pipeline:    Birdeye Trending → Safety Gate (Birdeye Security + Overview)
+                    → Technical Score (Birdeye OHLCV) → On-Chain Score (Birdeye Overview)
+                    → Risk Engine → LLM Thesis → Execution
+```
+
 ---
 
 ## Tech Stack
@@ -177,6 +197,7 @@ USER CLICKS "STOP AGENT"           │
 ## Quick Start
 
 ```bash
+# Clone and install
 # Clone and install
 git clone https://github.com/trankhacvy/sora-ows.git
 cd sora-ows
