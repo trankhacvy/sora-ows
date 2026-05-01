@@ -28,7 +28,7 @@
     "@mastra/core": "^1.21.0",
     "@mastra/memory": "^1.13.0",
     "@mastra/pg": "^1.8.5",
-    "@openrouter/ai-sdk-provider": "^2.3.3",
+    "@openrouter/ai-sdk-provider": "^2.9.0",
     "@repo/db": "*",
     "@repo/risk": "*",
     "@repo/solana": "*",
