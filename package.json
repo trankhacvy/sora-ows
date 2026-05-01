@@ -19,7 +19,7 @@
     "db:seed": "npx tsx --env-file=.env scripts/seed-strategies.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.6",
+    "@biomejs/biome": "2.4.13",
     "@repo/typescript-config": "*",
     "@types/node": "^25.3.5",
     "turbo": "^2.8.14",
