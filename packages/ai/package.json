@@ -26,7 +26,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^3.0.41",
     "@mastra/core": "^1.21.0",
-    "@mastra/memory": "^1.13.0",
+    "@mastra/memory": "^1.17.4",
     "@mastra/pg": "^1.8.5",
     "@openrouter/ai-sdk-provider": "^2.3.3",
     "@repo/db": "*",
