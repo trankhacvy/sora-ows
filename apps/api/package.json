@@ -12,7 +12,7 @@
     "@repo/ai": "*",
     "@repo/auth": "*",
     "@repo/db": "*",
-    "fastify": "^5.3.0",
+    "fastify": "^5.8.5",
     "@fastify/cors": "^11.0.0",
     "@fastify/rate-limit": "^10.2.0",
     "@fastify/websocket": "^11.2.0",
